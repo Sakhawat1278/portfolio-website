@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { smoothScrollTo } from '../utils/lenis';
 
 const ScrollToTop: React.FC<{ theme?: 'light' | 'dark' }> = () => {
     const [isVisible, setIsVisible] = useState(false);
@@ -18,10 +19,7 @@ const ScrollToTop: React.FC<{ theme?: 'light' | 'dark' }> = () => {
     }, []);
 
     const scrollToTop = () => {
-        window.scrollTo({
-            top: 0,
-            behavior: 'smooth',
-        });
+        smoothScrollTo(0);
     };
 
     return (

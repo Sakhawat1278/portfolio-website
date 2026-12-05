@@ -1,8 +1,7 @@
 import React, { Suspense, lazy } from 'react';
-import { motion } from 'framer-motion';
 import { Helmet } from 'react-helmet-async';
+import Hero from '../sections/Hero';
 
-const Hero = lazy(() => import('../sections/Hero'));
 const About = lazy(() => import('../sections/About'));
 const Services = lazy(() => import('../sections/Services'));
 const TechStack = lazy(() => import('../sections/TechStack'));
@@ -11,10 +10,6 @@ const Testimonials = lazy(() => import('../sections/Testimonials'));
 const ExperienceEducation = lazy(() => import('../sections/ExperienceEducation'));
 const Contact = lazy(() => import('../sections/Contact'));
 const Footer = lazy(() => import('../sections/Footer'));
-
-const HeroFallback = () => (
-    <div style={{ height: '100vh', width: '100%', backgroundColor: 'var(--bg-color)' }} aria-hidden="true" />
-);
 
 const SectionFallback = () => (
     <div style={{ height: '300px', width: '100%', backgroundColor: 'var(--bg-color)', opacity: 0.1 }} aria-hidden="true" />
@@ -25,14 +20,9 @@ interface HomeProps {
     isLoading: boolean;
 }
 
-const Home: React.FC<HomeProps> = ({ theme }) => {
+const Home: React.FC<HomeProps> = ({ theme, isLoading }) => {
     return (
-        <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.8 }}
-            style={{ width: '100%', backgroundColor: 'var(--bg-color)' }}
-        >
+        <div style={{ width: '100%', backgroundColor: 'var(--bg-color)' }}>
             <Helmet>
                 <title>Sakhawat Hossain Sohan | WordPress Expert & App Developer</title>
                 <meta name="description" content="Sakhawat Hossain Sohan is a top-tier WordPress expert, full-stack developer, and Android app specialist. Expert in Next.js, Flutter, and complex PHP architectures." />
@@ -41,9 +31,7 @@ const Home: React.FC<HomeProps> = ({ theme }) => {
                 <meta name="twitter:card" content="summary_large_image" />
             </Helmet>
             <main id="main-content">
-                <Suspense fallback={<HeroFallback />}>
-                    <Hero />
-                </Suspense>
+                <Hero theme={theme} isLoading={isLoading} />
                 <Suspense fallback={<SectionFallback />}>
                     <About theme={theme} />
                 </Suspense>
@@ -69,7 +57,7 @@ const Home: React.FC<HomeProps> = ({ theme }) => {
                     <Footer theme={theme} />
                 </Suspense>
             </main>
-        </motion.div>
+        </div>
     );
 };
 

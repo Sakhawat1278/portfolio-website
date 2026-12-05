@@ -14,14 +14,14 @@ const experience = [
         current: true,
     },
     {
-        period: '04/2024 – Present',
+        period: '04/2024 – 02/2026',
         title: 'Business Growth Associate',
         org: 'E-GUIDER GLOBAL',
         location: 'Remote',
         description:
             'Contractual remote role focused on business growth and client acquisition via strategic planning and technical implementation for expansion.',
         tags: ['Strategic Planning', 'Business Growth', 'Client Acquisition'],
-        current: true,
+        current: false,
     },
     {
         period: '05/2025 – 01/2026',

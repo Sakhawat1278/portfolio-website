@@ -1,183 +1,379 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { motion } from 'framer-motion';
-import HoverButton from '../components/HoverButton';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import { Link } from 'react-router-dom';
+import HeroInkCanvas, { type HeroInkPointerState } from '../components/HeroInkCanvas';
+import { smoothScrollTo } from '../utils/lenis';
 
-const Hero: React.FC = () => {
-    const [isReady, setIsReady] = useState(false);
-    const videoRef1 = useRef<HTMLVideoElement>(null);
-    const videoRef2 = useRef<HTMLVideoElement>(null);
+interface HeroProps {
+    theme?: 'light' | 'dark';
+    isLoading?: boolean;
+}
+
+const ROLE_PAIRS: ReadonlyArray<readonly [string, string]> = [
+    ['WORDPRESS', 'ENGINEER'],
+    ['RAW CODE', 'ARCHITECT'],
+    ['FULL-STACK', 'DEVELOPER'],
+    ['CREATIVE', 'ALWAYS'],
+];
+
+const SLIDE_EASE = [0.16, 1, 0.3, 1] as const;
+
+const Hero: React.FC<HeroProps> = ({ theme = 'light', isLoading = false }) => {
+    const [pairIndex, setPairIndex] = useState(0);
+    const [isTouch] = useState(() =>
+        typeof window !== 'undefined' ? window.matchMedia?.('(pointer: coarse)').matches ?? false : false
+    );
+
+    // Note: in `src/index.css`, `theme === 'dark'` renders the white (#FAF7F0) paper theme,
+    // and `theme === 'light'` renders the black (#1a1a1a) night theme.
+    const isWhiteTheme = theme === 'dark';
+
+    const sectionRef = useRef<HTMLElement>(null);
+    const centerRef = useRef<HTMLDivElement>(null);
+    const liftRafRef = useRef<number>(0);
+    const liftPosRef = useRef<{ x: number; y: number }>({ x: -10000, y: -10000 });
+
+    const pointerEventRef = useRef<HeroInkPointerState>({
+        x: 0,
+        y: 0,
+        px: 0,
+        py: 0,
+        down: false,
+        active: false,
+        lastMoveTime: 0,
+        dropQueue: [],
+    });
 
     useEffect(() => {
-        // Snappy Load: Show headline/text immediately after mount
-        setIsReady(true);
+        if (isLoading) return;
+        const prefersReduced =
+            typeof window !== 'undefined' &&
+            window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        if (prefersReduced) return;
 
-        // Immediate Buffering & Playback to solve "slow loading" report
-        videoRef1.current?.play().catch(() => { });
-        videoRef2.current?.play().catch(() => { });
+        const timer = setInterval(() => {
+            setPairIndex((prev) => (prev + 1) % ROLE_PAIRS.length);
+            // Nudge ink gently behind the rotating headline just like the reference site
+            pointerEventRef.current.dropQueue.push({
+                x: 0.22 + Math.random() * 0.56,
+                y: 0.36 + Math.random() * 0.28,
+                amt: 0.9,
+            });
+        }, 3800);
+
+        return () => clearInterval(timer);
+    }, [isLoading]);
+
+    // Allow pointer movement to stir the smoke canvas even while the preloader overlay awaits click-to-enter
+    useEffect(() => {
+        if (!isLoading) return;
+        const onWindowPointerMove = (e: PointerEvent) => {
+            if (e.pointerType === 'touch') return;
+            const rect = sectionRef.current?.getBoundingClientRect();
+            if (!rect) return;
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            const ptr = pointerEventRef.current;
+
+            if (!ptr.active) {
+                ptr.px = x;
+                ptr.py = y;
+            }
+            ptr.x = x;
+            ptr.y = y;
+            ptr.active = true;
+        };
+        window.addEventListener('pointermove', onWindowPointerMove, { passive: true });
+        return () => window.removeEventListener('pointermove', onWindowPointerMove);
+    }, [isLoading]);
+
+    useEffect(() => {
+        const handlePointerUp = () => {
+            pointerEventRef.current.down = false;
+        };
+        window.addEventListener('pointerup', handlePointerUp);
+        window.addEventListener('pointercancel', handlePointerUp);
+        return () => {
+            window.removeEventListener('pointerup', handlePointerUp);
+            window.removeEventListener('pointercancel', handlePointerUp);
+            if (liftRafRef.current) cancelAnimationFrame(liftRafRef.current);
+        };
     }, []);
 
-    const title = "CREATIVE ALWAYS";
+    const runLetterLift = useCallback(() => {
+        liftRafRef.current = 0;
+        const container = centerRef.current;
+        if (!container) return;
+        const letters = container.querySelectorAll<HTMLSpanElement>('.rl');
+        if (letters.length === 0) return;
+
+        const firstLine = container.querySelector<HTMLElement>('.vandana-mega-line');
+        const fs = firstLine ? parseFloat(getComputedStyle(firstLine).fontSize) || 120 : 120;
+        const mx = liftPosRef.current.x;
+        const my = liftPosRef.current.y;
+
+        letters.forEach((el) => {
+            const b = el.getBoundingClientRect();
+            const dx = b.left + b.width / 2 - mx;
+            const dy = b.top + b.height / 2 - my;
+            const d = Math.sqrt(dx * dx + dy * dy);
+            const k = Math.exp((-d * d) / (fs * fs * 1.6));
+            el.style.translate = `${((dx / (d + 1)) * k * fs * 0.08).toFixed(1)}px ${(-k * fs * 0.14).toFixed(1)}px`;
+        });
+    }, []);
+
+    const handlePointerMove = useCallback(
+        (e: React.PointerEvent<HTMLElement>) => {
+            if (e.pointerType === 'touch') return;
+            const rect = sectionRef.current?.getBoundingClientRect();
+            if (!rect) return;
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            const ptr = pointerEventRef.current;
+
+            if (!ptr.active) {
+                ptr.px = x;
+                ptr.py = y;
+            }
+            ptr.x = x;
+            ptr.y = y;
+            ptr.active = true;
+
+            liftPosRef.current.x = e.clientX;
+            liftPosRef.current.y = e.clientY;
+            if (!liftRafRef.current) {
+                liftRafRef.current = requestAnimationFrame(runLetterLift);
+            }
+        },
+        [runLetterLift]
+    );
+
+    const handlePointerLeave = useCallback(() => {
+        pointerEventRef.current.active = false;
+        pointerEventRef.current.down = false;
+        liftPosRef.current.x = -10000;
+        liftPosRef.current.y = -10000;
+        if (!liftRafRef.current) {
+            liftRafRef.current = requestAnimationFrame(runLetterLift);
+        }
+    }, [runLetterLift]);
+
+    const handlePointerDown = useCallback((e: React.PointerEvent<HTMLElement>) => {
+        const target = e.target as HTMLElement | null;
+        if (target?.closest('a, button')) return;
+        const rect = sectionRef.current?.getBoundingClientRect();
+        if (!rect || rect.width <= 0 || rect.height <= 0) return;
+
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        const ptr = pointerEventRef.current;
+
+        if (e.pointerType !== 'touch') {
+            ptr.down = true;
+            ptr.x = x;
+            ptr.y = y;
+            ptr.px = x;
+            ptr.py = y;
+            ptr.active = true;
+        }
+        ptr.dropQueue.push({
+            x: x / rect.width,
+            y: 1.0 - y / rect.height,
+            amt: 1.2,
+            vx: 0,
+            vy: 0,
+        });
+    }, []);
+
+    const scrollToNext = useCallback(() => {
+        const aboutEl = document.getElementById('about');
+        if (aboutEl) {
+            smoothScrollTo(aboutEl);
+        } else {
+            smoothScrollTo(window.innerHeight);
+        }
+    }, []);
+
+    const [topWord, bottomWord] = ROLE_PAIRS[pairIndex];
+
+    const hintText = isTouch
+        ? isWhiteTheme
+            ? 'Tap to drop some ink.'
+            : 'Tap to drop some sparkle.'
+        : isWhiteTheme
+          ? 'Move to stir the ink. Click to drop more.'
+          : 'Move to stir the sparkle. Click to drop more.';
 
     return (
         <section
+            ref={sectionRef}
             id="home"
-            className="hero-section"
+            className="hero-section vandana-hero"
+            onPointerMove={handlePointerMove}
+            onPointerLeave={handlePointerLeave}
+            onPointerDown={handlePointerDown}
             style={{
                 position: 'relative',
                 width: '100%',
+                height: '100svh',
+                minHeight: '560px',
                 backgroundColor: 'var(--bg-color)',
                 paddingTop: 'var(--header-height)',
                 display: 'flex',
                 flexDirection: 'column',
-                minHeight: '100vh', // Ensure no collapse
-                overflow: 'hidden'
+                justifyContent: 'space-between',
+                overflow: 'hidden',
+                touchAction: 'pan-y',
+                borderBottom: '1px solid var(--border-color)',
+                userSelect: 'none',
             }}
         >
-            {/* ── Row 1: Headline + Video ── */}
-            <div className="hero-row-1">
-                {/* Animated bottom border */}
-                <motion.div
-                    initial={{ scaleX: 0 }}
-                    animate={isReady ? { scaleX: 1 } : { scaleX: 0 }}
-                    transition={{ duration: 1.4, ease: [0.16, 1, 0.3, 1] as any, delay: 0.1 }}
+            {/* Reference-accurate Curl Advection + Capillary Edge WebGL2 Ink Canvas */}
+            <HeroInkCanvas isWhiteTheme={isWhiteTheme} pointerEventRef={pointerEventRef} />
+
+            {/* Visually hidden accessible H1 */}
+            <h1 className="sr-only">
+                Sakhawat Hossain Sohan, WordPress Expert, Raw Code Engineer and CMS Leader at Kodevio Limited in Dhaka, Bangladesh
+            </h1>
+
+            {/* Centerpiece: Rotating Staggered Mega Typography (with difference blend inversion on paper theme) */}
+            <div
+                ref={centerRef}
+                aria-hidden="true"
+                className="vandana-hero-center"
+                style={{
+                    position: 'relative',
+                    zIndex: 4,
+                    flex: 1,
+                    width: '100%',
+                    padding: 'clamp(16px, 3vw, 36px) var(--section-px)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'center',
+                    pointerEvents: 'none',
+                    color: isWhiteTheme ? '#FFFFFF' : '#E9E9E6',
+                    mixBlendMode: isWhiteTheme ? 'difference' : 'normal',
+                }}
+            >
+                <div
                     style={{
-                        position: 'absolute',
-                        bottom: 0,
-                        left: 0,
                         width: '100%',
-                        height: '1px',
-                        backgroundColor: 'var(--border-color)',
-                        transformOrigin: 'left center'
-                    }}
-                />
-
-                {/* LEFT: Headline + dot + buttons */}
-                <motion.div
-                    className="hero-left"
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={isReady ? { opacity: 1, y: 0 } : { opacity: 0, y: 20 }}
-                    transition={{ duration: 1.0, ease: [0.16, 1, 0.3, 1] as any, delay: 0.2 }}
-                >
-                    {/* Headline + dot */}
-                    <div style={{ display: 'flex', alignItems: 'flex-start', gap: '16px' }}>
-                        <h1 className="hero-headline">
-                            WORDPRESS<br />
-                            EXPERT & <span style={{ color: 'var(--accent-color)' }}>RAW CODE</span><br />
-                            ENGINEER.
-                        </h1>
-
-                        {/* Orange live dot */}
-                        <div style={{ position: 'relative', marginTop: '0.25em', flexShrink: 0 }}>
-                            <div style={{
-                                width: '10px',
-                                height: '10px',
-                                borderRadius: '50%',
-                                backgroundColor: '#ff4212'
-                            }} />
-                            <motion.div
-                                animate={{ scale: [1, 1.8, 1], opacity: [0.5, 0, 0.5] }}
-                                transition={{ duration: 2, repeat: Infinity }}
-                                style={{
-                                    position: 'absolute',
-                                    inset: -4,
-                                    borderRadius: '50%',
-                                    border: '1px solid #ff4212'
-                                }}
-                            />
-                        </div>
-                    </div>
-
-                    {/* Responsive Video Container (Shown on Tablet/Mobile) */}
-                    <div className="hero-video-inline">
-                        <video
-                            ref={videoRef1}
-                            src="/Wireframe1.webm"
-                            muted
-                            loop
-                            playsInline
-                            disablePictureInPicture
-                            preload="auto"
-                            width="500"
-                            height="500"
-                            aria-hidden="true"
-                            style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '16px' }}
-                        />
-                    </div>
-
-                    {/* Buttons */}
-                    <div className="hero-buttons" style={{
                         display: 'flex',
-                        flexDirection: 'row',
-                        flexWrap: 'nowrap',
-                        gap: '12px'
-                    }}>
-                        <HoverButton href="/works" variant="solid">EXPLORE_WORKS</HoverButton>
-                        <HoverButton href="/contact" variant="outline">START_MISSION</HoverButton>
-                    </div>
-                </motion.div>
-
-                {/* Right Video (Shown only on Large Desktop) */}
-                <motion.div
-                    className="hero-video-aside"
-                    initial={{ opacity: 0, scale: 0.95 }}
-                    animate={isReady ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.95 }}
-                    transition={{ duration: 1.2, ease: [0.16, 1, 0.3, 1] as any, delay: 0.4 }}
-                >
-                    <video
-                        ref={videoRef2}
-                        src="/Wireframe1.webm"
-                        muted
-                        loop
-                        playsInline
-                        disablePictureInPicture
-                        preload="auto"
-                        width="500"
-                        height="500"
-                        aria-hidden="true"
-                        style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '16px' }}
-                    />
-                </motion.div>
-            </div>
-
-            {/* ── Row 2: CREATIVE ALWAYS ── */}
-            <div className="hero-row-2">
-                {/* Animated bottom border */}
-                <motion.div
-                    initial={{ scaleX: 0 }}
-                    animate={isReady ? { scaleX: 1 } : { scaleX: 0 }}
-                    transition={{ duration: 1.4, ease: [0.16, 1, 0.3, 1] as any, delay: 0.6 }}
-                    style={{
-                        position: 'absolute',
-                        bottom: 0,
-                        left: 0,
-                        width: '100%',
-                        height: '1px',
-                        backgroundColor: 'var(--border-color)',
-                        transformOrigin: 'left center'
+                        flexDirection: 'column',
+                        gap: 'clamp(6px, 1.4vw, 18px)',
                     }}
-                />
-
-                <div className="hero-marquee-inner" style={{ display: 'flex', gap: '0.4em' }}>
-                    {title.split(" ").map((word, wordIdx) => (
-                        <div key={wordIdx} style={{ overflow: 'hidden', display: 'flex' }}>
-                            <motion.span
-                                className="hero-marquee-word"
-                                initial={{ y: '102%' }}
-                                animate={isReady ? { y: 0 } : { y: '102%' }}
-                                transition={{
-                                    duration: 0.8,
-                                    ease: [0.16, 1, 0.3, 1],
-                                    delay: 0.6 + (wordIdx * 0.15)
-                                }}
-                                style={{ display: 'inline-block' }}
-                            >
-                                {word}
-                            </motion.span>
+                >
+                    {/* Line 1: Comes from front into left position on load, then rotates cleanly */}
+                    <motion.div
+                        initial={{ opacity: 0, scale: 1.24, filter: 'blur(8px)' }}
+                        animate={
+                            !isLoading
+                                ? { opacity: 1, scale: 1, filter: 'blur(0px)' }
+                                : { opacity: 0, scale: 1.24, filter: 'blur(8px)' }
+                        }
+                        transition={{ duration: 0.95, delay: 0.08, ease: SLIDE_EASE }}
+                        style={{
+                            alignSelf: 'flex-start',
+                            maxWidth: '100%',
+                            transformOrigin: 'left center',
+                        }}
+                    >
+                        <div style={{ overflow: 'hidden' }}>
+                            <AnimatePresence mode="wait">
+                                <motion.div
+                                    key={topWord}
+                                    initial={{ y: '105%', opacity: 0 }}
+                                    animate={{ y: '0%', opacity: 1 }}
+                                    exit={{ y: '-105%', opacity: 0 }}
+                                    transition={{ duration: 0.6, ease: SLIDE_EASE }}
+                                    className="vandana-mega-line"
+                                >
+                                    {Array.from(topWord).map((ch, idx) => (
+                                        <span key={idx} className="rl">
+                                            {ch}
+                                        </span>
+                                    ))}
+                                </motion.div>
+                            </AnimatePresence>
                         </div>
-                    ))}
+                    </motion.div>
+
+                    {/* Line 2: Comes from front into right-aligned staggered position with delay */}
+                    <motion.div
+                        initial={{ opacity: 0, scale: 1.24, filter: 'blur(8px)' }}
+                        animate={
+                            !isLoading
+                                ? { opacity: 1, scale: 1, filter: 'blur(0px)' }
+                                : { opacity: 0, scale: 1.24, filter: 'blur(8px)' }
+                        }
+                        transition={{ duration: 0.95, delay: 0.26, ease: SLIDE_EASE }}
+                        style={{
+                            alignSelf: 'flex-end',
+                            maxWidth: '100%',
+                            transformOrigin: 'right center',
+                        }}
+                    >
+                        <div style={{ overflow: 'hidden' }}>
+                            <AnimatePresence mode="wait">
+                                <motion.div
+                                    key={bottomWord}
+                                    initial={{ y: '105%', opacity: 0 }}
+                                    animate={{ y: '0%', opacity: 1 }}
+                                    exit={{ y: '-105%', opacity: 0 }}
+                                    transition={{ duration: 0.6, delay: 0.07, ease: SLIDE_EASE }}
+                                    className="vandana-mega-line vandana-mega-line-right"
+                                >
+                                    {Array.from(bottomWord).map((ch, idx) => (
+                                        <span key={idx} className="rl">
+                                            {ch}
+                                        </span>
+                                    ))}
+                                </motion.div>
+                            </AnimatePresence>
+                        </div>
+                    </motion.div>
                 </div>
             </div>
-        </section >
+
+            {/* Bottom Perimeter Anchors (arrive smoothly from front after headline) */}
+            <motion.div
+                initial={{ opacity: 0, scale: 1.08, y: 10 }}
+                animate={
+                    !isLoading
+                        ? { opacity: 1, scale: 1, y: 0 }
+                        : { opacity: 0, scale: 1.08, y: 10 }
+                }
+                transition={{ duration: 0.85, delay: 0.42, ease: SLIDE_EASE }}
+                className="vandana-hero-bottom"
+                style={{
+                    position: 'relative',
+                    zIndex: 5,
+                    width: '100%',
+                    padding: '0 var(--section-px) clamp(20px, 3vw, 38px)',
+                    color: isWhiteTheme ? '#FFFFFF' : 'var(--text-color)',
+                    mixBlendMode: isWhiteTheme ? 'difference' : 'normal',
+                }}
+            >
+                {/* Bottom-Left: Role & Location */}
+                <div className="vandana-hero-meta">
+                    <div>CMS LEADER AT KODEVIO LIMITED</div>
+                    <div style={{ opacity: 0.72 }}>DHAKA, BANGLADESH</div>
+                </div>
+
+                {/* Bottom-Center: Interactive Prompt */}
+                <div className="vandana-hero-hint">{hintText}</div>
+
+                {/* Bottom-Right: Works link & Scroll Cue */}
+                <div className="vandana-hero-actions">
+                    <Link to="/works" className="vandana-hero-link">
+                        WORKS ↗
+                    </Link>
+                    <button type="button" onClick={scrollToNext} className="vandana-hero-scroll">
+                        SCROLL ↓
+                    </button>
+                </div>
+            </motion.div>
+        </section>
     );
 };
 

@@ -1,266 +1,308 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useLocation } from 'react-router-dom';
+import HeroInkCanvas, { type HeroInkPointerState } from './HeroInkCanvas';
 
 interface PreloaderProps {
     onComplete: () => void;
     theme: 'light' | 'dark';
 }
 
-const Preloader: React.FC<PreloaderProps> = ({ onComplete }) => {
-    const [progress, setProgress] = useState(0);
-    const [isComplete, setIsComplete] = useState(false);
+const RACE_IN_EASE = [0.12, 0.92, 0.22, 1] as const;
+const RACE_OUT_EASE = [0.65, 0, 0.9, 0.4] as const;
+const LETTERS = Array.from("LET'S GOO");
 
-    // Left panel is always dark, right panel always light — contrast is fixed regardless of theme
-    const leftBg = '#ff4212';
-    const rightBg = '#F0EDE8';
-    const accentColor = '#ff4212';
+const Preloader: React.FC<PreloaderProps> = ({ onComplete, theme }) => {
+    const location = useLocation();
+    const isHome = location.pathname === '/';
+
+    const [isComplete, setIsComplete] = useState(false);
+    const [needsTap, setNeedsTap] = useState(false);
+    const [isTouch] = useState(() =>
+        typeof window !== 'undefined' ? window.matchMedia?.('(pointer: coarse)').matches ?? false : false
+    );
+
+    // Note: in `src/index.css`, `theme === 'dark'` renders the white (#FAF7F0) paper theme,
+    // and `theme === 'light'` renders the black (#1a1a1a) night theme.
+    const isWhiteTheme = theme === 'dark';
+
+    const rootRef = useRef<HTMLDivElement>(null);
+    const audioRef = useRef<HTMLAudioElement | null>(null);
+    const hasTriggeredRef = useRef(false);
+    const exitTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+    const pointerEventRef = useRef<HeroInkPointerState>({
+        x: 0,
+        y: 0,
+        px: 0,
+        py: 0,
+        down: false,
+        active: false,
+        lastMoveTime: 0,
+        dropQueue: [],
+    });
+
+    const scheduleExit = useCallback((delayMs: number) => {
+        if (exitTimerRef.current) clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = setTimeout(() => {
+            setIsComplete(true);
+        }, delayMs);
+    }, []);
 
     useEffect(() => {
-        const duration = 600;
-        const interval = 10; // High-precision updates but lower than 60fps raf
-        const steps = duration / interval;
-        let currentStep = 0;
+        const prefersReduced =
+            typeof window !== 'undefined' &&
+            window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-        const timer = setInterval(() => {
-            currentStep++;
-            const t = Math.min(currentStep / steps, 1);
-            const eased = Math.floor((1 - Math.pow(1 - t, 2.5)) * 100);
+        const audio = audioRef.current;
+        let disposed = false;
 
-            setProgress(eased);
-
-            if (currentStep >= steps) {
-                clearInterval(timer);
-                setTimeout(() => {
-                    setIsComplete(true);
-                    setTimeout(onComplete, 120);
-                }, 40);
+        const soundTimer = setTimeout(() => {
+            if (!audio || disposed || hasTriggeredRef.current) return;
+            audio.volume = 1.0;
+            const playPromise = audio.play();
+            if (playPromise && typeof playPromise.then === 'function') {
+                playPromise
+                    .then(() => {
+                        if (disposed) return;
+                        hasTriggeredRef.current = true;
+                        setNeedsTap(false);
+                        scheduleExit(prefersReduced ? 350 : 1250);
+                    })
+                    .catch(() => {
+                        if (disposed) return;
+                        // Browser blocked unmuted autoplay; hold cleanly for click/tap to play sound & enter
+                        setNeedsTap(true);
+                    });
+            } else {
+                hasTriggeredRef.current = true;
+                scheduleExit(prefersReduced ? 350 : 1250);
             }
-        }, interval);
+        }, prefersReduced ? 0 : 160);
 
-        return () => clearInterval(timer);
-    }, [onComplete]);
+        return () => {
+            disposed = true;
+            clearTimeout(soundTimer);
+            if (exitTimerRef.current) clearTimeout(exitTimerRef.current);
+        };
+    }, [scheduleExit]);
 
-    const paddedProgress = String(progress).padStart(2, '0');
-    const panelExit = { duration: 0.5, ease: [0.22, 1, 0.36, 1] as any };
+    const unlockAndEnter = useCallback(
+        (clientX?: number, clientY?: number) => {
+            if (hasTriggeredRef.current) return;
+            hasTriggeredRef.current = true;
+            setNeedsTap(false);
+
+            const audio = audioRef.current;
+            if (audio) {
+                audio.volume = 1.0;
+                audio.currentTime = 0;
+                audio.play().catch(() => {});
+            }
+
+            if (isHome && clientX !== undefined && clientY !== undefined) {
+                window.dispatchEvent(
+                    new CustomEvent('portfolio:theme-drop', {
+                        detail: { x: clientX, y: clientY },
+                    })
+                );
+            }
+
+            const prefersReduced =
+                typeof window !== 'undefined' &&
+                window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+            scheduleExit(prefersReduced ? 250 : 850);
+        },
+        [isHome, scheduleExit]
+    );
+
+    useEffect(() => {
+        if (!needsTap) return;
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                unlockAndEnter();
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [needsTap, unlockAndEnter]);
+
+    const handlePointerMove = useCallback(
+        (e: React.PointerEvent<HTMLDivElement>) => {
+            if (isHome || e.pointerType === 'touch') return;
+            const rect = rootRef.current?.getBoundingClientRect();
+            if (!rect) return;
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            const ptr = pointerEventRef.current;
+
+            if (!ptr.active) {
+                ptr.px = x;
+                ptr.py = y;
+            }
+            ptr.x = x;
+            ptr.y = y;
+            ptr.active = true;
+        },
+        [isHome]
+    );
+
+    const handleClick = useCallback(
+        (e: React.MouseEvent<HTMLDivElement>) => {
+            if (needsTap) {
+                unlockAndEnter(e.clientX, e.clientY);
+                return;
+            }
+            if (isHome) return;
+            const rect = rootRef.current?.getBoundingClientRect();
+            if (!rect || rect.width <= 0 || rect.height <= 0) return;
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+
+            pointerEventRef.current.dropQueue.push({
+                x: x / rect.width,
+                y: 1.0 - y / rect.height,
+                amt: 1.1,
+                vx: 0,
+                vy: 0,
+            });
+        },
+        [isHome, needsTap, unlockAndEnter]
+    );
 
     return (
-        <AnimatePresence>
+        <AnimatePresence onExitComplete={onComplete}>
             {!isComplete && (
                 <motion.div
+                    ref={rootRef}
+                    key="smoke-preloader"
+                    initial={{ opacity: 1 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.56, ease: RACE_OUT_EASE }}
+                    onPointerMove={handlePointerMove}
+                    onClick={handleClick}
                     style={{
                         position: 'fixed',
                         inset: 0,
                         zIndex: 2000,
-                        display: 'flex',
-                        pointerEvents: 'auto',
                         overflow: 'hidden',
-                        willChange: 'opacity',
-                        contain: 'paint'
+                        pointerEvents: isHome && !needsTap ? 'none' : 'auto',
+                        cursor: needsTap ? 'pointer' : 'default',
+                        backgroundColor: isHome ? 'transparent' : 'var(--bg-color)',
+                        userSelect: 'none',
                     }}
                 >
-                    {/* ── LEFT PANEL (dark) ── */}
-                    <motion.div
-                        exit={{ x: '-100%' }}
-                        transition={panelExit}
+                    <audio ref={audioRef} src="/lets-goo.mp3" preload="auto" />
+
+                    {/* Non-home routes still get their own ink canvas while loading */}
+                    {!isHome && (
+                        <HeroInkCanvas isWhiteTheme={isWhiteTheme} pointerEventRef={pointerEventRef} />
+                    )}
+
+                    {/* Single centered line: letters race in from left one by one */}
+                    <div
                         style={{
-                            width: '50%',
-                            height: '100%',
-                            backgroundColor: leftBg,
                             position: 'relative',
+                            zIndex: 4,
+                            width: '100%',
+                            height: '100%',
+                            padding: '0 var(--section-px)',
                             display: 'flex',
                             flexDirection: 'column',
-                            justifyContent: 'space-between',
-                            padding: '36px 40px',
-                            overflow: 'hidden',
-                            willChange: 'transform'
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: 'clamp(18px, 3vw, 30px)',
+                            pointerEvents: 'none',
+                            color: isWhiteTheme ? '#0A0A0C' : '#E9E9E6',
                         }}
                     >
-                        {/* Top-left label */}
-                        <motion.div
-                            initial={{ opacity: 0, y: -10 }}
-                            animate={{ opacity: 0.4, y: 0 }}
-                            transition={{ duration: 0.6, delay: 0.1 }}
+                        <div
                             style={{
-                                fontSize: '9px',
-                                fontWeight: 700,
-                                letterSpacing: '0.3em',
-                                textTransform: 'uppercase',
-                                color: '#FFFFFF',
                                 fontFamily: 'var(--font-primary)',
+                                fontSize: 'clamp(36px, 10.2vw, 172px)',
+                                fontWeight: 300,
+                                lineHeight: 0.95,
+                                letterSpacing: '-0.025em',
+                                textTransform: 'uppercase',
+                                whiteSpace: 'nowrap',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
                             }}
                         >
-                            Sakhawat Hossain
-                        </motion.div>
-
-                        {/* Large number — left half (dark side) */}
-                        <div style={{
-                            position: 'absolute',
-                            right: 0,
-                            top: '50%',
-                            transform: 'translate(50%, -50%)',
-                            zIndex: 10,
-                            lineHeight: 1,
-                            overflow: 'hidden',
-                            pointerEvents: 'none',
-                        }}>
-                            <motion.div
-                                initial={{ y: '100%' }}
-                                animate={{ y: 0 }}
-                                transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1], delay: 0.15 }}
-                                style={{
-                                    fontSize: 'clamp(5rem, 18vw, 22rem)',
-                                    fontWeight: 300,
-                                    letterSpacing: '-0.06em',
-                                    fontFamily: 'var(--font-primary)',
-                                    color: '#FFFFFF',
-                                    fontVariantNumeric: 'tabular-nums',
-                                    whiteSpace: 'nowrap',
-                                    // Clip left half: switch from clipPath to width/overflow for compositing
-                                    width: '100%',
-                                    display: 'block'
-                                }}
-                            >
-                                {paddedProgress}
-                            </motion.div>
-                        </div>
-
-
-                        {/* Progress bar — left bottom */}
-                        <motion.div
-                            style={{
-                                position: 'absolute',
-                                bottom: 0,
-                                left: 0,
-                                height: '2px',
-                                width: `${progress}%`,
-                                backgroundColor: accentColor,
-                            }}
-                        />
-                    </motion.div>
-
-                    {/* ── CENTER DIVIDER (the split line) ── */}
-                    <motion.div
-                        exit={{ opacity: 0 }}
-                        transition={{ duration: 0.3 }}
-                        style={{
-                            position: 'absolute',
-                            left: '50%',
-                            top: 0,
-                            width: '1px',
-                            height: '100%',
-                            backgroundColor: accentColor,
-                            zIndex: 20,
-                            transform: 'translateX(-50%)',
-                        }}
-                    />
-
-                    {/* ── RIGHT PANEL (light) ── */}
-                    <motion.div
-                        exit={{ x: '100%' }}
-                        transition={panelExit}
-                        style={{
-                            width: '50%',
-                            height: '100%',
-                            backgroundColor: rightBg,
-                            position: 'relative',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            justifyContent: 'space-between',
-                            padding: '36px 40px',
-                            overflow: 'hidden',
-                            willChange: 'transform'
-                        }}
-                    >
-                        {/* Top-right: orange dot */}
-                        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                            <motion.div
-                                initial={{ scale: 0 }}
-                                animate={{ scale: 1 }}
-                                transition={{ type: 'spring', stiffness: 300, delay: 0.5 }}
-                                style={{
-                                    width: '8px',
-                                    height: '8px',
-                                    borderRadius: '50%',
-                                    backgroundColor: accentColor,
-                                    position: 'relative',
-                                }}
-                            >
-                                <motion.div
-                                    animate={{ scale: [1, 2.5, 1], opacity: [0.5, 0, 0.5] }}
-                                    transition={{ duration: 2, repeat: Infinity }}
-                                    style={{
-                                        position: 'absolute',
-                                        inset: -3,
-                                        borderRadius: '50%',
-                                        border: `1px solid ${accentColor}`,
+                            {LETTERS.map((ch, idx) => (
+                                <motion.span
+                                    key={idx}
+                                    initial={{ x: '-22vw', skewX: -14, opacity: 0 }}
+                                    animate={{ x: 0, skewX: 0, opacity: 1 }}
+                                    exit={{
+                                        x: '22vw',
+                                        skewX: 12,
+                                        opacity: 0,
+                                        transition: {
+                                            duration: 0.34,
+                                            delay: idx * 0.025,
+                                            ease: RACE_OUT_EASE,
+                                        },
                                     }}
-                                />
-                            </motion.div>
+                                    transition={{
+                                        duration: 0.52,
+                                        delay: idx * 0.06,
+                                        ease: RACE_IN_EASE,
+                                    }}
+                                    style={{
+                                        display: 'inline-block',
+                                        whiteSpace: 'pre',
+                                        willChange: 'transform, opacity',
+                                    }}
+                                >
+                                    {ch}
+                                </motion.span>
+                            ))}
                         </div>
 
-                        {/* Large number — right half (light side) */}
-                        <div style={{
-                            position: 'absolute',
-                            left: 0,
-                            top: '50%',
-                            transform: 'translate(-50%, -50%)',
-                            zIndex: 10,
-                            lineHeight: 1,
-                            overflow: 'hidden',
-                            pointerEvents: 'none',
-                        }}>
-                            <motion.div
-                                initial={{ y: '100%' }}
-                                animate={{ y: 0 }}
-                                transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1], delay: 0.15 }}
-                                style={{
-                                    fontSize: 'clamp(5rem, 18vw, 22rem)',
-                                    fontWeight: 300,
-                                    letterSpacing: '-0.06em',
-                                    fontFamily: 'var(--font-primary)',
-                                    color: '#0A0A0A',
-                                    fontVariantNumeric: 'tabular-nums',
-                                    whiteSpace: 'nowrap',
-                                    // Clip right half: shift left and overflow
-                                    transform: 'translateX(-50%)',
-                                    width: '100%',
-                                    display: 'block'
-                                }}
-                            >
-                                {paddedProgress}
-                            </motion.div>
-                        </div>
-
-                        {/* Bottom-right: percentage label */}
-                        <motion.div
-                            initial={{ opacity: 0, y: 10 }}
-                            animate={{ opacity: 0.35, y: 0 }}
-                            transition={{ duration: 0.6, delay: 0.3 }}
-                            style={{
-                                fontSize: '9px',
-                                fontWeight: 700,
-                                letterSpacing: '0.3em',
-                                textTransform: 'uppercase',
-                                color: '#0A0A0A',
-                                fontFamily: 'var(--font-primary)',
-                                textAlign: 'right',
-                            }}
-                        >
-                            {progress < 100 ? 'Loading' : 'Ready'}
-                        </motion.div>
-
-                        {/* Progress bar — right bottom (mirrored) */}
-                        <motion.div
-                            style={{
-                                position: 'absolute',
-                                bottom: 0,
-                                right: 0,
-                                height: '2px',
-                                width: `${progress}%`,
-                                backgroundColor: accentColor,
-                            }}
-                        />
-                    </motion.div>
+                        {/* Click-to-enter cue when autoplay is blocked */}
+                        <AnimatePresence>
+                            {needsTap && (
+                                <motion.div
+                                    initial={{ opacity: 0, y: 8 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    exit={{ opacity: 0, y: -6 }}
+                                    transition={{ duration: 0.45, delay: 0.45, ease: RACE_IN_EASE }}
+                                    style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '10px',
+                                        padding: '9px 20px',
+                                        borderRadius: '100px',
+                                        border: isWhiteTheme
+                                            ? '1px solid rgba(10, 10, 12, 0.25)'
+                                            : '1px solid rgba(233, 233, 230, 0.28)',
+                                        fontFamily: 'var(--font-primary)',
+                                        fontSize: '11px',
+                                        fontWeight: 500,
+                                        letterSpacing: '0.16em',
+                                        textTransform: 'uppercase',
+                                    }}
+                                >
+                                    <motion.span
+                                        animate={{ opacity: [0.35, 1, 0.35] }}
+                                        transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut' }}
+                                        style={{
+                                            width: '6px',
+                                            height: '6px',
+                                            borderRadius: '50%',
+                                            backgroundColor: 'var(--accent-color, #ff4212)',
+                                        }}
+                                    />
+                                    <span>{isTouch ? 'TAP ANYWHERE TO ENTER' : 'CLICK ANYWHERE TO ENTER'}</span>
+                                </motion.div>
+                            )}
+                        </AnimatePresence>
+                    </div>
                 </motion.div>
             )}
         </AnimatePresence>

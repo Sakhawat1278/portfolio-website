@@ -1,9 +1,10 @@
 import React, { lazy, Suspense, useEffect } from 'react';
 import { Routes, Route, useLocation } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
+import { getLenisInstance } from './utils/lenis';
+import Home from './pages/Home';
 
-// ── Lazy-load pages ──────────────────────────────────────────────────────────
-const Home = lazy(() => import('./pages/Home'));
+// ── Lazy-load secondary pages ────────────────────────────────────────────────
 const Works = lazy(() => import('./pages/Works'));
 const ContactPage = lazy(() => import('./pages/ContactPage'));
 const AboutPage = lazy(() => import('./pages/AboutPage'));
@@ -18,7 +19,12 @@ const AppRoutes: React.FC<{ isLoading: boolean, theme: 'light' | 'dark' }> = ({ 
 
     // Ensure we always start at the top when navigating to a new page
     useEffect(() => {
-        window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+        const lenis = getLenisInstance();
+        if (lenis) {
+            lenis.scrollTo(0, { immediate: true });
+        } else {
+            window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+        }
     }, [location.pathname]);
 
     return (
