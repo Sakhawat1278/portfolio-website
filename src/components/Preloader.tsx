@@ -1,7 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useLocation } from 'react-router-dom';
-import HeroInkCanvas, { type HeroInkPointerState } from './HeroInkCanvas';
 
 interface PreloaderProps {
     onComplete: () => void;
@@ -13,9 +11,6 @@ const RACE_OUT_EASE = [0.65, 0, 0.9, 0.4] as const;
 const LETTERS = Array.from("LET'S GOO");
 
 const Preloader: React.FC<PreloaderProps> = ({ onComplete, theme }) => {
-    const location = useLocation();
-    const isHome = location.pathname === '/';
-
     const [isComplete, setIsComplete] = useState(false);
     const [needsTap, setNeedsTap] = useState(false);
     const [isTouch] = useState(() =>
@@ -23,24 +18,12 @@ const Preloader: React.FC<PreloaderProps> = ({ onComplete, theme }) => {
     );
 
     // Note: in `src/index.css`, `theme === 'dark'` renders the white (#FAF7F0) paper theme,
-    // and `theme === 'light'` renders the black (#1a1a1a) night theme.
+    // and `theme === 'light'` renders the black (#0F0F11) night theme.
     const isWhiteTheme = theme === 'dark';
 
-    const rootRef = useRef<HTMLDivElement>(null);
     const audioRef = useRef<HTMLAudioElement | null>(null);
     const hasTriggeredRef = useRef(false);
     const exitTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-
-    const pointerEventRef = useRef<HeroInkPointerState>({
-        x: 0,
-        y: 0,
-        px: 0,
-        py: 0,
-        down: false,
-        active: false,
-        lastMoveTime: 0,
-        dropQueue: [],
-    });
 
     const scheduleExit = useCallback((delayMs: number) => {
         if (exitTimerRef.current) clearTimeout(exitTimerRef.current);
@@ -100,7 +83,7 @@ const Preloader: React.FC<PreloaderProps> = ({ onComplete, theme }) => {
                 audio.play().catch(() => {});
             }
 
-            if (isHome && clientX !== undefined && clientY !== undefined) {
+            if (clientX !== undefined && clientY !== undefined) {
                 window.dispatchEvent(
                     new CustomEvent('portfolio:theme-drop', {
                         detail: { x: clientX, y: clientY },
@@ -114,7 +97,7 @@ const Preloader: React.FC<PreloaderProps> = ({ onComplete, theme }) => {
 
             scheduleExit(prefersReduced ? 250 : 850);
         },
-        [isHome, scheduleExit]
+        [scheduleExit]
     );
 
     useEffect(() => {
@@ -129,78 +112,37 @@ const Preloader: React.FC<PreloaderProps> = ({ onComplete, theme }) => {
         return () => window.removeEventListener('keydown', onKeyDown);
     }, [needsTap, unlockAndEnter]);
 
-    const handlePointerMove = useCallback(
-        (e: React.PointerEvent<HTMLDivElement>) => {
-            if (isHome || e.pointerType === 'touch') return;
-            const rect = rootRef.current?.getBoundingClientRect();
-            if (!rect) return;
-            const x = e.clientX - rect.left;
-            const y = e.clientY - rect.top;
-            const ptr = pointerEventRef.current;
-
-            if (!ptr.active) {
-                ptr.px = x;
-                ptr.py = y;
-            }
-            ptr.x = x;
-            ptr.y = y;
-            ptr.active = true;
-        },
-        [isHome]
-    );
-
     const handleClick = useCallback(
         (e: React.MouseEvent<HTMLDivElement>) => {
             if (needsTap) {
                 unlockAndEnter(e.clientX, e.clientY);
-                return;
             }
-            if (isHome) return;
-            const rect = rootRef.current?.getBoundingClientRect();
-            if (!rect || rect.width <= 0 || rect.height <= 0) return;
-            const x = e.clientX - rect.left;
-            const y = e.clientY - rect.top;
-
-            pointerEventRef.current.dropQueue.push({
-                x: x / rect.width,
-                y: 1.0 - y / rect.height,
-                amt: 1.1,
-                vx: 0,
-                vy: 0,
-            });
         },
-        [isHome, needsTap, unlockAndEnter]
+        [needsTap, unlockAndEnter]
     );
 
     return (
         <AnimatePresence onExitComplete={onComplete}>
             {!isComplete && (
                 <motion.div
-                    ref={rootRef}
                     key="smoke-preloader"
                     initial={{ opacity: 1 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                     transition={{ duration: 0.56, ease: RACE_OUT_EASE }}
-                    onPointerMove={handlePointerMove}
                     onClick={handleClick}
                     style={{
                         position: 'fixed',
                         inset: 0,
                         zIndex: 2000,
                         overflow: 'hidden',
-                        pointerEvents: isHome && !needsTap ? 'none' : 'auto',
+                        pointerEvents: needsTap ? 'auto' : 'none',
                         cursor: needsTap ? 'pointer' : 'default',
-                        backgroundColor: isHome ? 'transparent' : 'var(--bg-color)',
+                        backgroundColor: 'transparent',
                         userSelect: 'none',
                     }}
                 >
                     <audio ref={audioRef} src="/lets-goo.mp3" preload="auto" />
-
-                    {/* Non-home routes still get their own ink canvas while loading */}
-                    {!isHome && (
-                        <HeroInkCanvas isWhiteTheme={isWhiteTheme} pointerEventRef={pointerEventRef} />
-                    )}
 
                     {/* Single centered line: letters race in from left one by one */}
                     <div

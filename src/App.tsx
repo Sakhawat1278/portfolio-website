@@ -18,7 +18,9 @@ const App: React.FC = () => {
     const saved = localStorage.getItem('portfolio-theme');
     return (saved as 'light' | 'dark') || 'light';
   });
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.location.pathname === '/' : false
+  );
 
   const lenisRef = useRef<Lenis | null>(null);
 

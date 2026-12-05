@@ -1,5 +1,6 @@
 import React, { useRef } from 'react';
 import { motion } from 'framer-motion';
+import { Link } from 'react-router-dom';
 
 interface FooterProps {
     theme: 'light' | 'dark';
@@ -226,9 +227,9 @@ const Footer: React.FC<FooterProps> = ({ theme }) => {
                                 { label: 'Skills', path: '/skills' },
                                 { label: 'Contact', path: '/contact' }
                             ].map((item, index) => (
-                                <a
+                                <Link
                                     key={item.path}
-                                    href={item.path}
+                                    to={item.path}
                                     style={{
                                         color: 'var(--text-color)',
                                         textDecoration: 'none',
@@ -251,7 +252,7 @@ const Footer: React.FC<FooterProps> = ({ theme }) => {
                                 >
                                     <span style={{ fontSize: '9px', fontWeight: 600, opacity: 0.3, fontFamily: 'monospace' }}>00{index + 1}</span>
                                     {item.label}
-                                </a>
+                                </Link>
                             ))}
                         </div>
                     </motion.div>

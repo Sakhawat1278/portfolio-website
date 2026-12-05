@@ -224,7 +224,6 @@ const Hero: React.FC<HeroProps> = ({ theme = 'light', isLoading = false }) => {
                 justifyContent: 'space-between',
                 overflow: 'hidden',
                 touchAction: 'pan-y',
-                borderBottom: '1px solid var(--border-color)',
                 userSelect: 'none',
             }}
         >
