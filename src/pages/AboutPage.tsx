@@ -24,10 +24,10 @@ const AboutPage: React.FC<{ theme: 'light' | 'dark' }> = ({ theme }) => {
             <Helmet>
                 <title>About | Sakhawat Hossain Sohan — WordPress Expert & App Developer</title>
                 <meta name="description" content="Learn about Sakhawat Hossain Sohan — a BSc CSE graduate from Daffodil International University, WordPress plugin engineer, Android developer, and full-stack architect." />
-                <link rel="canonical" href="https://sakhawatsohan.com/about" />
+                <link rel="canonical" href="https://www.sohanux.com/about" />
                 <meta property="og:title" content="About Sakhawat Hossain Sohan" />
                 <meta property="og:description" content="BSc CSE graduate — WordPress expert, Android developer, and full-stack engineer building high-performance digital ecosystems." />
-                <meta property="og:url" content="https://sakhawatsohan.com/about" />
+                <meta property="og:url" content="https://www.sohanux.com/about" />
                 <meta name="twitter:title" content="About Sakhawat Hossain Sohan" />
                 <meta name="twitter:description" content="BSc CSE graduate — WordPress expert, Android developer, and full-stack engineer building high-performance digital ecosystems." />
             </Helmet>

@@ -26,8 +26,8 @@ const Home: React.FC<HomeProps> = ({ theme, isLoading }) => {
             <Helmet>
                 <title>Sakhawat Hossain Sohan | WordPress Expert & App Developer</title>
                 <meta name="description" content="Sakhawat Hossain Sohan is a top-tier WordPress expert, full-stack developer, and Android app specialist. Expert in Next.js, Flutter, and complex PHP architectures." />
-                <link rel="canonical" href="https://sakhawatsohan.com" />
-                <meta property="og:url" content="https://sakhawatsohan.com" />
+                <link rel="canonical" href="https://www.sohanux.com/" />
+                <meta property="og:url" content="https://www.sohanux.com/" />
                 <meta name="twitter:card" content="summary_large_image" />
             </Helmet>
             <main id="main-content">

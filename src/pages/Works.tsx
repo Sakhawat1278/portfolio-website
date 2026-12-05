@@ -51,10 +51,10 @@ const Works: React.FC<{ theme: 'light' | 'dark' }> = ({ theme }) => {
             <Helmet>
                 <title>Project Archive | Sakhawat Hossain Sohan — 47 Projects</title>
                 <meta name="description" content="Explore 47 projects by Sakhawat Hossain Sohan including WordPress websites, Full Stack apps, Android applications, and custom WP plugins." />
-                <link rel="canonical" href="https://sakhawatsohan.com/works" />
+                <link rel="canonical" href="https://www.sohanux.com/works" />
                 <meta property="og:title" content="Project Archive | Sakhawat Hossain Sohan" />
                 <meta property="og:description" content="Browse 47 projects spanning WordPress development, Full Stack engineering, Android apps, and custom WP plugins." />
-                <meta property="og:url" content="https://sakhawatsohan.com/works" />
+                <meta property="og:url" content="https://www.sohanux.com/works" />
                 <meta name="twitter:title" content="Project Archive | Sakhawat Hossain Sohan" />
                 <meta name="twitter:description" content="Browse 47 projects spanning WordPress development, Full Stack engineering, Android apps, and custom WP plugins." />
             </Helmet>

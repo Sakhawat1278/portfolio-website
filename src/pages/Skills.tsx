@@ -22,10 +22,10 @@ const Skills: React.FC<{ theme: 'light' | 'dark' }> = ({ theme }) => {
                 <Helmet>
                     <title>Skills | Sakhawat Hossain Sohan — Technical Capabilities</title>
                     <meta name="description" content="A comprehensive breakdown of Sakhawat Hossain Sohan's technical skills including WordPress, PHP, React, Next.js, Flutter, Android, and more." />
-                    <link rel="canonical" href="https://sakhawatsohan.com/skills" />
+                    <link rel="canonical" href="https://www.sohanux.com/skills" />
                     <meta property="og:title" content="Skills & Technical Capabilities | Sakhawat Hossain Sohan" />
                     <meta property="og:description" content="Expert-level skills in WordPress, PHP, React, Next.js, Flutter, Android, and full-stack development." />
-                    <meta property="og:url" content="https://sakhawatsohan.com/skills" />
+                    <meta property="og:url" content="https://www.sohanux.com/skills" />
                     <meta name="twitter:title" content="Skills | Sakhawat Hossain Sohan" />
                     <meta name="twitter:description" content="Expert-level skills in WordPress, PHP, React, Next.js, Flutter, Android, and full-stack development." />
                 </Helmet>

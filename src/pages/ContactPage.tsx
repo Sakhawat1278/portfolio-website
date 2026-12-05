@@ -26,10 +26,10 @@ const ContactPage: React.FC<PageProps> = ({ theme }) => {
                 <Helmet>
                     <title>Contact | Sakhawat Hossain Sohan — Get In Touch</title>
                     <meta name="description" content="Reach out to Sakhawat Hossain Sohan for WordPress development, full-stack engineering, Android apps, or any project collaboration. Let's build something great." />
-                    <link rel="canonical" href="https://sakhawatsohan.com/contact" />
+                    <link rel="canonical" href="https://www.sohanux.com/contact" />
                     <meta property="og:title" content="Contact Sakhawat Hossain Sohan" />
                     <meta property="og:description" content="Reach out for WordPress development, full-stack engineering, Android apps, or any project collaboration." />
-                    <meta property="og:url" content="https://sakhawatsohan.com/contact" />
+                    <meta property="og:url" content="https://www.sohanux.com/contact" />
                     <meta name="twitter:title" content="Contact Sakhawat Hossain Sohan" />
                     <meta name="twitter:description" content="Reach out for WordPress development, full-stack engineering, Android apps, or any project collaboration." />
                 </Helmet>

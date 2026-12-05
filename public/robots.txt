@@ -24,4 +24,4 @@ Allow: /
 User-agent: Claude-SearchBot
 Allow: /
 
-Sitemap: https://sakhawatsohan.com/sitemap.xml
+Sitemap: https://www.sohanux.com/sitemap.xml
