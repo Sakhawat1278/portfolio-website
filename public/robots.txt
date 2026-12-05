@@ -1,4 +1,27 @@
 User-agent: *
 Allow: /
 
+# Allow Search Engine Crawlers
+
+User-agent: Googlebot
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+
+# Allow ChatGPT Search
+
+User-agent: OAI-SearchBot
+Allow: /
+
+# Allow Perplexity Search
+
+User-agent: PerplexityBot
+Allow: /
+
+# Allow Claude Search
+
+User-agent: Claude-SearchBot
+Allow: /
+
 Sitemap: https://sakhawatsohan.com/sitemap.xml
